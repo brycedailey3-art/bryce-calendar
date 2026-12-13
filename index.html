@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calendar</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Calendar">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#111;color:#eee;padding:env(safe-area-inset-top) 8px 90px}
+h2{margin:22px 4px 8px;font-size:22px}.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.dow{text-align:center;font-size:11px;color:#999;padding:2px 0}.day{background:#1d1d1f;border-radius:8px;min-height:92px;padding:4px;font-size:11px;overflow:hidden}
+.day.today{outline:2px solid #0a84ff}.num{font-weight:700;font-size:12px;margin-bottom:3px;color:#fff}
+.ev{background:#0a84ff;color:#fff;border-radius:5px;padding:2px 4px;margin:2px 0;line-height:1.25;word-wrap:break-word}
+.empty{background:transparent}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#000e;padding:10px calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;backdrop-filter:blur(8px)}
+#q{flex:1;font-size:16px;padding:10px;border-radius:10px;border:1px solid #444;background:#222;color:#fff}
+#go{font-size:16px;padding:10px 16px;border:0;border-radius:10px;background:#0a84ff;color:#fff;font-weight:700}
+#msg{position:fixed;left:10px;right:10px;bottom:78px;background:#2c2c2e;color:#fff;padding:10px;border-radius:10px;display:none;font-size:14px}
+</style>
+</head>
+<body>
+<div id="cal"></div>
+<div id="msg"></div>
+<div id="bar"><input id="q" placeholder="AI assist: add dentist Jan 14 3:30pm"><button id="go">Apply</button></div>
+<script>
+const SEED=[
+["mail christmas cards","2026-12-05","","va’s fam/friends, dad, dru, kim, kelly, peat pack (kids? Ask gina?)"],
+["after work VA and BD drive to CT","2026-12-11","",""],
+["WFH in CT","2026-12-14","2026-12-15",""],
+["PTO, nyc, chill in CT","2026-12-16","2026-12-18",""],
+["Bryce fly from NYC to PIT (approx $110 flight), spend night in Pittsburgh","2026-12-19","",""],
+["Bryce drive from Pittsburgh to Montfort","2026-12-20","",""],
+["Christmas, day off","2026-12-25","","Dailey fam party @Livingston Firehouse / Dinner w mike/gina family?"],
+["VA and BD drive from CT/Montfort to Pittsburgh","2026-12-27","",""],
+["travel home","2026-12-28","",""],
+["company holiday no work (New Year)","2027-01-01","",""],
+["Month note — Begin working in downtown office","2027-01-01","",""],
+["Month note — TRAVEL FOR WORK WHEN POSSIBLE, AVOID WINTER","2027-01-01","",""],
+["7 or 14 - dad and dru visit","2027-01-07","","Date uncertain: 7 or 14."],
+["company holiday no work (MLK Day)","2027-01-18","",""],
+["Dad and dru visit?","2027-01-19","",""],
+["Dru’s bday","2027-01-28","",""],
+["Nickleback concert","2027-02-06","",""],
+["Bremen Alabama trip","2027-02-09","2027-02-12",""],
+["lose access to UW-Madison email/netid","2027-02-12","",""],
+["Month note — CCAC advanced golf class registration??","2027-03-01","",""],
+["Dru’s spring break","2027-03-14","2027-03-20","New York City (confirmed) Bring Will?"],
+["Month note — look into joining major league bocce, spark golf, PSL, stonewall leagues, disc golf leagues (??)","2027-04-01","",""],
+["rolling loud Orlando","2027-05-07","2027-05-09",""],
+["Company holiday no work (Memorial Day)","2027-05-31","",""],
+["Month note — ? - UW recent grad weekend","2027-06-01","",""],
+["Month note — summer smash festival in chicago?","2027-06-01","",""],
+["Month note — rolling loud festival w dru?","2027-07-01","",""],
+["Company holiday no work","2027-07-05","",""],
+["bailey’s wedding reception at hi point","2027-07-17","",""],
+["Month note — find a fantasy football league","2027-08-01","",""],
+["Month note — ???? - UCLA vs Wisconsin game, miles/his dad","2027-09-01","",""],
+["Company holiday no work","2027-09-06","",""],
+["Company holiday no work","2027-11-25","",""],
+["Company holiday no work","2027-11-26","",""],
+["Company holiday no work","2027-12-24","",""],
+["Dru’s 21st","2028-01-28","","Save money, take him on a trip to bars and a cannabis club."]
+].map((e,i)=>({id:i+1,title:e[0],date:e[1],end:e[2]||e[1],note:e[3]}));
+let events;
+try{events=JSON.parse(localStorage.getItem("calendar-events"))||null}catch(e){events=null}
+if(!events){events=SEED;save()}
+function save(){localStorage.setItem("calendar-events",JSON.stringify(events))}
+const MN=["January","February","March","April","May","June","July","August","September","October","November","December"];
+function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function render(){
+ const today=iso(new Date());let h="";
+ for(let y=2026;y<=2028;y++)for(let m=0;m<12;m++){
+  if(y===2026&&m<11)continue;
+  h+="<h2>"+MN[m]+" "+y+"</h2><div class='grid'>";
+  ["Su","Mo","Tu","We","Th","Fr","Sa"].forEach(d=>h+="<div class='dow'>"+d+"</div>");
+  const first=new Date(y,m,1),days=new Date(y,m+1,0).getDate();
+  for(let i=0;i<first.getDay();i++)h+="<div class='day empty'></div>";
+  for(let d=1;d<=days;d++){
+   const ds=iso(new Date(y,m,d));
+   h+="<div class='day"+(ds===today?" today":"")+"' onclick=\"tapDay('"+ds+"')\"><div class='num'>"+d+"</div>";
+   events.filter(e=>e.date<=ds&&ds<=e.end).forEach(e=>{h+="<div class='ev'>"+e.title.replace(/</g,"&lt;")+"</div>"});
+   h+="</div>";
+  }
+  h+="</div>";
+ }
+ document.getElementById("cal").innerHTML=h;
+}
+function tapDay(ds){
+ const list=events.filter(e=>e.date<=ds&&ds<=e.end);
+ let txt=ds+"\n"+(list.length?list.map((e,i)=>(i+1)+". "+e.title+(e.note?" — "+e.note:"")).join("\n"):"No events");
+ txt+="\n\nType a new event title to add. Type 'delete N' to delete. Cancel to close.";
+ const r=prompt(txt);if(!r)return;
+ const del=r.match(/^delete\s+(\d+)$/i);
+ if(del&&list[+del[1]-1]){events=events.filter(e=>e.id!==list[+del[1]-1].id);show("Deleted "+list[+del[1]-1].title)}
+ else{events.push({id:Date.now(),title:r,date:ds,end:ds,note:""});show("Added "+r+" on "+ds)}
+ save();render();
+}
+function show(t){const m=document.getElementById("msg");m.textContent=t;m.style.display="block";setTimeout(()=>m.style.display="none",4000)}
+const MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+function parseDate(s){
+ const m=s.toLowerCase().match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?(?:,?\s*(202[6-9]))?/);
+ if(!m)return null;
+ let y=m[4]?+m[4]:(MON[m[1]]===11?2026:2027);
+ const d1=new Date(y,MON[m[1]],+m[2]),d2=m[3]?new Date(y,MON[m[1]],+m[3]):d1;
+ return{start:iso(d1),end:iso(d2),raw:m[0]};
+}
+function findEvent(s){
+ const words=s.toLowerCase().replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(w=>w.length>2&&!["the","trip","event","concert"].includes(w));
+ let best=null,score=0;
+ events.forEach(e=>{const t=e.title.toLowerCase();let sc=0;words.forEach(w=>{if(t.includes(w))sc+=2;else if(w.length>5&&t.split(/\W+/).some(x=>x.startsWith(w.slice(0,5))))sc+=1});if(sc>score){score=sc;best=e}});
+ return score>0?best:null;
+}
+function assist(){
+ const q=document.getElementById("q").value.trim();if(!q)return;
+ const low=q.toLowerCase();const pd=parseDate(q);
+ if(low.startsWith("delete")||low.startsWith("remove")){
+  const e=findEvent(q.slice(6));if(!e)return show("No matching event");
+  events=events.filter(x=>x.id!==e.id);show("Deleted "+e.title);
+ }else if(low.startsWith("move")){
+  const e=findEvent(q);if(!e||!pd)return show("Say: move <event> to <date>");
+  e.date=pd.start;e.end=pd.end;show("Moved "+e.title+" to "+pd.start);
+ }else if(low.startsWith("rename")){
+  const m=q.match(/rename\s+(.+?)\s+to\s+(.+)$/i);const e=m&&findEvent(m[1]);
+  if(!e)return show("Say: rename <event> to <new name>");
+  show("Renamed "+e.title+" to "+m[2]);e.title=m[2];
+ }else{
+  if(!pd)return show("Add a date, like Jan 14");
+  let title=q.replace(/^add\s+/i,"").replace(new RegExp(pd.raw.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"i"),"").replace(/\s+/g," ").trim();
+  if(!title)title="Event";
+  events.push({id:Date.now(),title:title,date:pd.start,end:pd.end,note:""});
+  show("Added "+title+" on "+pd.start);
+ }
+ save();render();document.getElementById("q").value="";
+}
+document.getElementById("go").onclick=assist;
+document.getElementById("q").addEventListener("keydown",e=>{if(e.key==="Enter")assist()});
+render();
+const t=document.querySelector(".today");if(t)t.scrollIntoView({block:"center"});
+</script>
+</body>
+</html>
